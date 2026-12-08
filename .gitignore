@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-ssr
+*.local
+*.tsbuildinfo
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea
+.cloud-attachments
+.freebuff
+*.log
+.env
+.env.*
+!.env.example
