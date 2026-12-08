@@ -4,12 +4,17 @@ import { projects } from "../data";
 import { Reveal } from "../components/Reveal";
 
 const STEP = 360 / projects.length;
+/* how flat the ring lies: 1 = flat circle, 0.34 ≈ circle viewed at 70° */
+const TILT = 0.34;
+const reduced = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function Work() {
   const orbitRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   const rotRef = useRef(0);
+  const scrollRef = useRef(0);
   const velRef = useRef(0);
   const rafRef = useRef(0);
   const radiusRef = useRef(220);
@@ -22,7 +27,7 @@ export function Work() {
   const [active, setActive] = useState(0);
 
   const paint = useCallback(() => {
-    const rot = rotRef.current;
+    const rot = rotRef.current + scrollRef.current;
     const R = radiusRef.current;
     let nextActive = 0;
     let best = 999;
@@ -30,17 +35,24 @@ export function Work() {
     cardRefs.current.forEach((el, i) => {
       if (!el) return;
       const total = rot + 180 + i * STEP;
-      const rad = (total * Math.PI) / 180;
+      // signed angular distance from the front of the ring
+      const a = (((total - 180) % 360) + 540) % 360 - 180;
+      const rad = (a * Math.PI) / 180;
+      const depth = Math.cos(rad); // 1 at the front, -1 at the back
+
       const x = Math.sin(rad) * R;
-      const y = -Math.cos(rad) * R;
+      const y = -depth * R * TILT;
+      const z = depth * R * 0.4;
+      const rotY = -Math.sin(rad) * 26;
+      const scale = 0.8 + (depth + 1) * 0.1;
+      const d = Math.abs(a);
 
-      let d = Math.abs((((total - 180) % 360) + 540) % 360 - 180);
-      const scale = 1 - (d / 180) * 0.16;
-
-      el.style.transform = `translate(calc(-50% + ${x.toFixed(2)}px), calc(-50% + ${y.toFixed(2)}px)) scale(${scale.toFixed(3)})`;
-      el.style.opacity = d < 20 ? "1" : d < 140 ? "0.55" : "0.3";
-      el.style.zIndex = String(10 - Math.round(d / 45));
-      el.classList.toggle("is-focus", d < 20);
+      el.style.transform =
+        `translate(-50%, -50%) translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) ` +
+        `rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+      el.style.opacity = (0.26 + (depth + 1) * 0.37).toFixed(3);
+      el.style.zIndex = String(Math.round((depth + 1) * 40));
+      el.classList.toggle("is-focus", d < 26);
 
       if (d < best) {
         best = d;
@@ -48,7 +60,7 @@ export function Work() {
       }
     });
 
-    orbitRef.current?.style.setProperty("--rot", `${rot}deg`);
+    orbitRef.current?.style.setProperty("--rot", `${rot.toFixed(2)}deg`);
     setActive((prev) => (prev === nextActive ? prev : nextActive));
   }, []);
 
@@ -96,7 +108,9 @@ export function Work() {
     if (!el) return;
     const measure = () => {
       const w = el.clientWidth;
-      radiusRef.current = w < 560 ? w * 0.3 : Math.min(w * 0.29, 232);
+      const R = w < 560 ? Math.max(w * 0.34, 96) : Math.min(w * 0.36, 330);
+      radiusRef.current = R;
+      orbitRef.current?.style.setProperty("--ring", `${Math.round(R * 2)}px`);
       paint();
     };
     measure();
@@ -105,9 +119,38 @@ export function Work() {
     return () => ro.disconnect();
   }, [paint]);
 
+  /* the ring turns as the section travels through the viewport */
+  useEffect(() => {
+    if (reduced()) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const el = orbitRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const p = Math.min(1, Math.max(0, (vh - rect.top) / (vh + rect.height)));
+      const next = (p - 0.5) * 150;
+      if (Math.abs(next - scrollRef.current) < 0.01) return;
+      scrollRef.current = next;
+      if (!dragging.current) paint();
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [paint]);
+
   /* idle auto-spin until the visitor takes over */
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (reduced()) return;
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
@@ -177,7 +220,7 @@ export function Work() {
             <span className="eyebrow">Selected work</span>
             <Reveal>
               <h2 className="section-title">
-                Spin the ring — every project <em>shipped end to end</em>.
+                Scroll or spin the ring — every project <em>shipped end to end</em>.
               </h2>
             </Reveal>
           </div>
@@ -231,7 +274,17 @@ export function Work() {
                     className="ocard-art"
                     style={{ ["--c1" as string]: p.art[0], ["--c2" as string]: p.art[1] }}
                   >
-                    <span className="ocard-glyph">{p.glyph}</span>
+                    <img
+                      className="ocard-img"
+                      src={p.image}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      width={1392}
+                      height={752}
+                    />
+                    <span className="ocard-sheen" aria-hidden="true" />
+                    <span className="ocard-mark">{p.glyph}</span>
                     <span className="ocard-metric">{p.metric}</span>
                   </div>
                   <div className="ocard-body">
@@ -254,7 +307,7 @@ export function Work() {
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M4 12a8 8 0 1014-5.3M18 3v4h-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              Swipe or drag to spin
+              Scroll, swipe or drag to spin
             </span>
             <button className="orbit-btn" onClick={() => stepBy(1)} aria-label="Next project">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">

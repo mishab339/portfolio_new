@@ -68,7 +68,12 @@ export type Project = {
   href: string;
   art: [string, string];
   glyph: string;
+  image: string;
+  sample?: boolean;
 };
+
+/** Public asset path that survives the GitHub Pages base path. */
+export const asset = (file: string) => `${import.meta.env.BASE_URL}${file}`;
 
 export const projects: Project[] = [
   {
@@ -82,6 +87,7 @@ export const projects: Project[] = [
     href: "https://github.com/mishab339",
     art: ["#1d8f5b", "#08251a"],
     glyph: "SB",
+    image: asset("images/smartbin.jpg"),
   },
   {
     title: "Ente Mahe",
@@ -94,6 +100,7 @@ export const projects: Project[] = [
     href: "https://github.com/mishab339",
     art: ["#8f1f27", "#280a0d"],
     glyph: "EM",
+    image: asset("images/ente-mahe.jpg"),
   },
   {
     title: "MealPulse",
@@ -106,6 +113,51 @@ export const projects: Project[] = [
     href: "https://github.com/mishab339",
     art: ["#2bb673", "#5c161a"],
     glyph: "MP",
+    image: asset("images/mealpulse.jpg"),
+  },
+
+  // ─── Sample projects (filler content for the ring) ───
+  {
+    title: "CampusQueue",
+    subtitle: "Background job service",
+    year: "2025",
+    blurb:
+      "A sample entry: a queue-driven service that batches admissions notifications, retries failed deliveries with backoff, and reports throughput on a small admin dashboard.",
+    metric: "BullMQ · workers",
+    tags: ["Node.js", "BullMQ", "Redis", "PostgreSQL"],
+    href: "https://github.com/mishab339",
+    art: ["#1a7f6d", "#061b18"],
+    glyph: "CQ",
+    image: asset("images/campusqueue.jpg"),
+    sample: true,
+  },
+  {
+    title: "LedgerLite",
+    subtitle: "Expense ledger",
+    year: "2025",
+    blurb:
+      "A sample entry: a small double-entry ledger with categories, monthly rollups and a chart API, built to explore consistent money handling in PostgreSQL.",
+    metric: "PostgreSQL · charts",
+    tags: ["TypeScript", "PostgreSQL", "REST APIs"],
+    href: "https://github.com/mishab339",
+    art: ["#2aa35f", "#12110a"],
+    glyph: "LL",
+    image: asset("images/ledgerlite.jpg"),
+    sample: true,
+  },
+  {
+    title: "RideTrail",
+    subtitle: "Route tracking API",
+    year: "2025",
+    blurb:
+      "A sample entry: a geo API that ingests GPS points, snaps them to routes and caches frequent trail lookups, with a map preview in the client.",
+    metric: "Geo · cached",
+    tags: ["Node.js", "MongoDB", "Redis", "Maps"],
+    href: "https://github.com/mishab339",
+    art: ["#1c8f4f", "#3d1116"],
+    glyph: "RT",
+    image: asset("images/ridetrail.jpg"),
+    sample: true,
   },
 ];
 
