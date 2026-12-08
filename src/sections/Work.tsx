@@ -3,32 +3,54 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { projects } from "../data";
 import { Reveal } from "../components/Reveal";
 
-const STEP = 360 / projects.length;
+const N = projects.length;
+const STEP = 360 / N;
 /* how flat the ring lies: 1 = flat circle, 0.34 ≈ circle viewed at 70° */
 const TILT = 0.34;
-const reduced = () =>
+/* share of the pinned scroll spent on the full turn; the rest unfolds the row */
+const SPIN_END = 0.7;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const isReduced = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function Work() {
+  const pinRef = useRef<HTMLDivElement>(null);
   const orbitRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLAnchorElement | null)[]>([]);
-  const rotRef = useRef(0);
-  const scrollRef = useRef(0);
-  const velRef = useRef(0);
-  const rafRef = useRef(0);
+
   const radiusRef = useRef(220);
+  const widthRef = useRef(900);
+  const heightRef = useRef(460);
+
+  /* targets come from the scroll position, the shown values chase them */
+  const spinTarget = useRef(0);
+  const morphTarget = useRef(0);
+  const dragTarget = useRef(0);
+
+  const spinShown = useRef(0);
+  const morphShown = useRef(0);
+  const dragShown = useRef(0);
+  const morphRef = useRef(0);
+
   const dragging = useRef(false);
   const moved = useRef(0);
   const lastX = useRef(0);
-  const lastT = useRef(0);
-  const auto = useRef(true);
   const suppressClick = useRef(false);
-  const [active, setActive] = useState(0);
 
-  const paint = useCallback(() => {
-    const rot = rotRef.current + scrollRef.current;
+  const [active, setActive] = useState(0);
+  const [still] = useState(isReduced);
+
+  const paint = useCallback((rot: number, morph: number) => {
     const R = radiusRef.current;
+    // the settled layout: one row on wide screens, two rows of three when tight
+    const cols = widthRef.current < 720 ? Math.ceil(N / 2) : N;
+    const rows = Math.ceil(N / cols);
+    const gapX = Math.min(widthRef.current / cols, 220);
+    const gapY = rows > 1 ? Math.min(150, heightRef.current * 0.42) : 0;
     let nextActive = 0;
     let best = 999;
 
@@ -39,20 +61,43 @@ export function Work() {
       const a = (((total - 180) % 360) + 540) % 360 - 180;
       const rad = (a * Math.PI) / 180;
       const depth = Math.cos(rad); // 1 at the front, -1 at the back
-
-      const x = Math.sin(rad) * R;
-      const y = -depth * R * TILT;
-      const z = depth * R * 0.4;
-      const rotY = -Math.sin(rad) * 26;
-      const scale = 0.8 + (depth + 1) * 0.1;
       const d = Math.abs(a);
+
+      // ring placement: orbit on a tilted ellipse in perspective
+      const xRing = Math.sin(rad) * R;
+      const yRing = -depth * R * TILT;
+      const zRing = depth * R * 0.52;
+      const rotYRing = -Math.sin(rad) * 32;
+      const scaleRing = 0.8 + (depth + 1) * 0.1;
+      const opacityRing = 0.26 + (depth + 1) * 0.37;
+
+      // row placement: the same order, unfolded into rows and columns
+      const slot = a / STEP;
+      const k = Math.round((((slot + N / 2) % N) + N) % N);
+      const col = k % cols;
+      const row = Math.floor(k / cols);
+      const xRow = (col - (cols - 1) / 2) * gapX;
+      const yRow = (row - (rows - 1) / 2) * gapY;
+      const zRow = 0;
+      const rotYRow = 0;
+      const scaleRow = rows > 1 ? 0.9 : 0.93;
+      const opacityRow = 1;
+
+      const x = mix(xRing, xRow, morph);
+      const y = mix(yRing, yRow, morph);
+      const z = mix(zRing, zRow, morph);
+      const rotY = mix(rotYRing, rotYRow, morph);
+      const scale = mix(scaleRing, scaleRow, morph);
+      const opacity = mix(opacityRing, opacityRow, morph);
 
       el.style.transform =
         `translate(-50%, -50%) translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) ` +
         `rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-      el.style.opacity = (0.26 + (depth + 1) * 0.37).toFixed(3);
-      el.style.zIndex = String(Math.round((depth + 1) * 40));
-      el.classList.toggle("is-focus", d < 26);
+      el.style.opacity = opacity.toFixed(3);
+      // a whisper of depth-of-field on the cards that sit behind the front one
+      el.style.filter = morph > 0.02 ? "none" : `blur(${((1 - depth) * 0.85).toFixed(2)}px)`;
+      el.style.zIndex = String(Math.round(mix((depth + 1) * 40, 40, morph)));
+      el.classList.toggle("is-focus", morph < 0.5 && d < 26);
 
       if (d < best) {
         best = d;
@@ -60,135 +105,110 @@ export function Work() {
       }
     });
 
+    morphRef.current = morph;
     orbitRef.current?.style.setProperty("--rot", `${rot.toFixed(2)}deg`);
+    orbitRef.current?.classList.toggle("is-row", morph > 0.5);
     setActive((prev) => (prev === nextActive ? prev : nextActive));
   }, []);
 
-  const animateTo = useCallback(
-    (target: number) => {
-      auto.current = false;
-      cancelAnimationFrame(rafRef.current);
-      const start = rotRef.current;
-      const delta = target - start;
-      const t0 = performance.now();
-      const dur = 620;
-
-      const tick = (now: number) => {
-        const p = Math.min(1, (now - t0) / dur);
-        const eased = 1 - Math.pow(1 - p, 3);
-        rotRef.current = start + delta * eased;
-        paint();
-        if (p < 1) rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
-    },
-    [paint]
-  );
-
-  const rotateTo = useCallback(
-    (index: number) => {
-      const desired = -index * STEP;
-      const turns = Math.round((rotRef.current - desired) / 360);
-      animateTo(desired + turns * 360);
-    },
-    [animateTo]
-  );
-
-  const stepBy = useCallback(
-    (dir: 1 | -1) => {
-      const snapped = Math.round(rotRef.current / STEP) * STEP;
-      animateTo(snapped - dir * STEP);
-    },
-    [animateTo]
-  );
-
-  /* measure the stage and size the orbit */
+  /* one animation loop: measure, read the pinned scroll, ease, paint */
   useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
+    const pin = pinRef.current;
+    const stage = stageRef.current;
+    if (!pin || !stage) return;
+
     const measure = () => {
-      const w = el.clientWidth;
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      widthRef.current = w;
+      heightRef.current = h;
       const R = w < 560 ? Math.max(w * 0.34, 96) : Math.min(w * 0.36, 330);
       radiusRef.current = R;
       orbitRef.current?.style.setProperty("--ring", `${Math.round(R * 2)}px`);
-      paint();
     };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [paint]);
 
-  /* the ring turns as the section travels through the viewport */
-  useEffect(() => {
-    if (reduced()) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const el = orbitRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
+    const readScroll = () => {
       const vh = window.innerHeight;
-      const p = Math.min(1, Math.max(0, (vh - rect.top) / (vh + rect.height)));
-      const next = (p - 0.5) * 150;
-      if (Math.abs(next - scrollRef.current) < 0.01) return;
-      scrollRef.current = next;
-      if (!dragging.current) paint();
+      const rect = pin.getBoundingClientRect();
+      const travel = Math.max(rect.height - vh, 1);
+      const p = clamp01(-rect.top / travel);
+      spinTarget.current = 360 * easeInOut(clamp01(p / SPIN_END));
+      morphTarget.current = easeInOut(clamp01((p - SPIN_END) / (1 - SPIN_END)));
     };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [paint]);
 
-  /* idle auto-spin until the visitor takes over */
-  useEffect(() => {
-    if (reduced()) return;
+    measure();
+    readScroll();
+
+    if (still) {
+      paint(0, 1);
+      const ro = new ResizeObserver(() => {
+        measure();
+        paint(0, 1);
+      });
+      ro.observe(stage);
+      return () => ro.disconnect();
+    }
+
     let frame = 0;
     let last = performance.now();
+
     const tick = (now: number) => {
-      const dt = Math.min(now - last, 64);
+      const dt = Math.min(now - last, 48);
       last = now;
-      if (auto.current && !dragging.current) {
-        rotRef.current -= dt * 0.004;
-        paint();
+      const rect = pin.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const visible = rect.bottom > -vh * 0.5 && rect.top < vh * 1.5;
+
+      if (visible) {
+        const k = Math.min(1, dt / 85);
+        spinShown.current += (spinTarget.current - spinShown.current) * k;
+        morphShown.current += (morphTarget.current - morphShown.current) * k;
+        dragShown.current += (dragTarget.current - dragShown.current) * Math.min(1, dt / 70);
+
+        if (Math.abs(spinTarget.current - spinShown.current) < 0.01) spinShown.current = spinTarget.current;
+        if (Math.abs(morphTarget.current - morphShown.current) < 0.001) morphShown.current = morphTarget.current;
+        if (Math.abs(dragTarget.current - dragShown.current) < 0.01) dragShown.current = dragTarget.current;
+
+        paint(spinShown.current + dragShown.current, morphShown.current);
       }
       frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [paint]);
 
-  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+    frame = requestAnimationFrame(tick);
+
+    const onScroll = () => readScroll();
+    const onResize = () => {
+      measure();
+      readScroll();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(stage);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      ro.disconnect();
+    };
+  }, [paint, still]);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    auto.current = false;
+    if (morphRef.current > 0.5) return;
     dragging.current = true;
     moved.current = 0;
     lastX.current = e.clientX;
-    lastT.current = performance.now();
-    velRef.current = 0;
-    cancelAnimationFrame(rafRef.current);
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return;
-    const now = performance.now();
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
     moved.current += Math.abs(dx);
-    rotRef.current -= dx * 0.5;
-    velRef.current = (dx / Math.max(now - lastT.current, 1)) * 16;
-    lastT.current = now;
-    paint();
+    dragTarget.current -= dx * 0.5;
   };
 
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -199,12 +219,15 @@ export function Work() {
     } catch {
       /* pointer already released */
     }
-    const target = Math.round((rotRef.current - velRef.current * 6) / STEP) * STEP;
-    animateTo(target);
     if (moved.current > 8) {
       suppressClick.current = true;
       window.setTimeout(() => (suppressClick.current = false), 400);
     }
+  };
+
+  const stepBy = (dir: 1 | -1) => {
+    if (morphRef.current > 0.5) return;
+    dragTarget.current -= dir * STEP;
   };
 
   const current = projects[active];
@@ -220,107 +243,117 @@ export function Work() {
             <span className="eyebrow">Selected work</span>
             <Reveal>
               <h2 className="section-title">
-                Scroll or spin the ring — every project <em>shipped end to end</em>.
+                Keep scrolling — the ring makes <em>one full turn</em>, then lands flat.
               </h2>
             </Reveal>
           </div>
         </div>
+      </div>
 
-        <Reveal>
-          <div className="orbit" ref={orbitRef}>
-            <div className="orbit-frame" aria-hidden="true">
-              <span className="orbit-ring" />
-              <span className="orbit-ring orbit-ring-2" />
-              <span className="orbit-core glass">
-                <span className="mono dim">Selected</span>
-                <span className="orbit-count">
-                  {String(active + 1).padStart(2, "0")}
-                  <em>/{String(projects.length).padStart(2, "0")}</em>
+      <div className={`work-pin${still ? " is-static" : ""}`} ref={pinRef}>
+        <div className="work-pin-inner">
+          <div className="container">
+            <div className="orbit" ref={orbitRef}>
+              <div className="orbit-frame" aria-hidden="true">
+                <span className="orbit-ring" />
+                <span className="orbit-ring orbit-ring-2" />
+                <span className="orbit-core glass">
+                  <span className="mono dim">Selected</span>
+                  <span className="orbit-count">
+                    {String(active + 1).padStart(2, "0")}
+                    <em>/{String(N).padStart(2, "0")}</em>
+                  </span>
                 </span>
-              </span>
-            </div>
+              </div>
 
-            <div
-              className="orbit-stage"
-              ref={stageRef}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-            >
-              {projects.map((p, i) => (
-                <a
-                  key={p.title}
-                  ref={(el) => {
-                    cardRefs.current[i] = el;
-                  }}
-                  className="orbit-card"
-                  href={p.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${p.title} — ${p.subtitle}`}
-                  onClick={(e) => {
-                    if (suppressClick.current) {
+              <div
+                className="orbit-stage"
+                ref={stageRef}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+              >
+                {projects.map((p, i) => (
+                  <a
+                    key={p.title}
+                    ref={(el) => {
+                      cardRefs.current[i] = el;
+                    }}
+                    className="orbit-card"
+                    href={p.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`${p.title} — ${p.subtitle}`}
+                    onClick={(e) => {
+                      if (suppressClick.current) {
+                        e.preventDefault();
+                        return;
+                      }
+                      if (morphRef.current > 0.5) return;
+                      const total =
+                        spinShown.current + dragShown.current + 180 + i * STEP;
+                      const a = (((total - 180) % 360) + 540) % 360 - 180;
                       e.preventDefault();
-                      return;
-                    }
-                    if (i !== active) {
-                      e.preventDefault();
-                      rotateTo(i);
-                    }
-                  }}
-                >
-                  <div
-                    className="ocard-art"
-                    style={{ ["--c1" as string]: p.art[0], ["--c2" as string]: p.art[1] }}
+                      if (Math.abs(a) > 1) dragTarget.current -= a;
+                    }}
                   >
-                    <img
-                      className="ocard-img"
-                      src={p.image}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      width={1392}
-                      height={752}
-                    />
-                    <span className="ocard-sheen" aria-hidden="true" />
-                    <span className="ocard-mark">{p.glyph}</span>
-                    <span className="ocard-metric">{p.metric}</span>
-                  </div>
-                  <div className="ocard-body">
-                    <span className="mono ocard-sub">{p.subtitle}</span>
-                    <h3>{p.title}</h3>
-                    <span className="mono dim ocard-year">{p.year}</span>
-                  </div>
-                </a>
-              ))}
+                    <div
+                      className="ocard-art"
+                      style={{ ["--c1" as string]: p.art[0], ["--c2" as string]: p.art[1] }}
+                    >
+                      <img
+                        className="ocard-img"
+                        src={p.image}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        width={1392}
+                        height={752}
+                      />
+                      <span className="ocard-sheen" aria-hidden="true" />
+                      <span className="ocard-mark">{p.glyph}</span>
+                      <span className="ocard-metric">{p.metric}</span>
+                    </div>
+                    <div className="ocard-body">
+                      <span className="mono ocard-sub">{p.subtitle}</span>
+                      <h3>{p.title}</h3>
+                      <span className="mono dim ocard-year">{p.year}</span>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            <div className="orbit-controls">
+              <button className="orbit-btn" onClick={() => stepBy(-1)} aria-label="Previous project">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <span className="orbit-hint">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 12a8 8 0 1014-5.3M18 3v4h-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Scroll to turn the ring · drag to spin
+              </span>
+              <button className="orbit-btn" onClick={() => stepBy(1)} aria-label="Next project">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
             </div>
           </div>
+        </div>
+      </div>
 
-          <div className="orbit-controls">
-            <button className="orbit-btn" onClick={() => stepBy(-1)} aria-label="Previous project">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-            <span className="orbit-hint">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M4 12a8 8 0 1014-5.3M18 3v4h-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              Scroll, swipe or drag to spin
-            </span>
-            <button className="orbit-btn" onClick={() => stepBy(1)} aria-label="Next project">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-          </div>
-
+      <div className="container">
+        <Reveal>
           <div className="orbit-detail">
             <div className="detail-anim" key={current.title}>
               <div className="detail-head">
                 <span className="mono detail-index">
-                  {String(active + 1).padStart(2, "0")} / {String(projects.length).padStart(2, "0")}
+                  {String(active + 1).padStart(2, "0")} / {String(N).padStart(2, "0")}
                 </span>
                 <h3>{current.title}</h3>
                 <span className="mono dim">{current.year}</span>

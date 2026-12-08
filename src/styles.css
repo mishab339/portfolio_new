@@ -46,6 +46,8 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
+  /* clip, not hidden: keeps the pinned Work section sticky */
+  overflow-x: clip;
 }
 
 body::after {
@@ -1100,9 +1102,36 @@ main {
 /* ═══════════════════════════════════════════════════════════
    Work — circular orbit
    ═══════════════════════════════════════════════════════════ */
+/* the page holds still here while the ring turns one full circle */
+.work-pin {
+  position: relative;
+  height: 210vh;
+}
+
+.work-pin-inner {
+  position: sticky;
+  top: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 56px 0 40px;
+}
+
+.work-pin.is-static {
+  height: auto;
+}
+
+.work-pin.is-static .work-pin-inner {
+  position: relative;
+  min-height: 0;
+  padding: 8px 0 24px;
+}
+
 .orbit {
   position: relative;
-  height: clamp(470px, 52vw, 640px);
+  height: clamp(360px, 56vh, 560px);
   --rot: 0deg;
   --ring: min(88%, 620px);
   --tilt: 70deg;
@@ -1116,6 +1145,16 @@ main {
   display: grid;
   place-items: center;
   pointer-events: none;
+  transition: opacity 0.5s var(--ease), transform 0.7s var(--ease);
+}
+
+.orbit.is-row .orbit-frame {
+  opacity: 0;
+  transform: scale(1.04);
+}
+
+.orbit.is-row .orbit-stage {
+  cursor: default;
 }
 
 .orbit-ring {
@@ -2028,7 +2067,7 @@ main {
 
 @media (max-width: 900px) {
   .orbit {
-    height: clamp(440px, 74vw, 560px);
+    height: clamp(330px, 50vh, 460px);
   }
 }
 
@@ -2091,7 +2130,7 @@ main {
   }
 
   .orbit {
-    height: 420px;
+    height: clamp(310px, 46vh, 400px);
   }
 
   .orbit-core {
@@ -2191,7 +2230,7 @@ main {
   }
 
   .orbit {
-    height: 380px;
+    height: clamp(280px, 42vh, 360px);
   }
 
   .orbit-card {
