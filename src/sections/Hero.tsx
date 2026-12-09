@@ -1,15 +1,9 @@
-import { asset, marquee, profile } from "../data";
+import { marquee, profile } from "../data";
 import { Reveal } from "../components/Reveal";
 
 export function Hero() {
   return (
     <section className="hero" id="top">
-      <div
-        className="hero-banner"
-        aria-hidden="true"
-        style={{ backgroundImage: `url(${asset("images/thunder-banner.jpg")})` }}
-      />
-
       <div className="container hero-grid">
         <div className="hero-copy">
           <Reveal>

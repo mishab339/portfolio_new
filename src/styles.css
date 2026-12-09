@@ -557,51 +557,10 @@ main {
   overflow: hidden;
 }
 
-/* the thunder banner: main page backdrop, behind the hero copy */
-.hero-banner {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-size: cover;
-  background-position: center 22%;
-  opacity: 1;
-  mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0, 0, 0, 0.4) 84%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0, 0, 0, 0.4) 84%, transparent 100%);
-  animation: banner-flicker 11s ease-in-out infinite;
-}
-
-.hero-banner::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgba(4, 7, 5, 0.97) 0%, rgba(4, 7, 5, 0.86) 30%, rgba(4, 7, 5, 0.46) 55%, rgba(4, 7, 5, 0.12) 80%, rgba(4, 7, 5, 0.4) 100%),
-    linear-gradient(180deg, rgba(4, 7, 5, 0.5) 0%, rgba(4, 7, 5, 0.08) 30%, rgba(4, 7, 5, 0.62) 74%, rgba(4, 7, 5, 0.98) 100%);
-}
-
 .hero > .container,
 .hero > .marquee {
   position: relative;
   z-index: 1;
-}
-
-@keyframes banner-flicker {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  42% {
-    opacity: 0.97;
-  }
-  44% {
-    opacity: 0.74;
-  }
-  46% {
-    opacity: 0.99;
-  }
-  70% {
-    opacity: 0.9;
-  }
 }
 
 .hero-grid {
