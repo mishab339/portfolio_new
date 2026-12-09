@@ -557,6 +557,53 @@ main {
   overflow: hidden;
 }
 
+/* the thunder banner: main page backdrop, behind the hero copy */
+.hero-banner {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center 22%;
+  opacity: 1;
+  mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0, 0, 0, 0.4) 84%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0, 0, 0, 0.4) 84%, transparent 100%);
+  animation: banner-flicker 11s ease-in-out infinite;
+}
+
+.hero-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(4, 7, 5, 0.97) 0%, rgba(4, 7, 5, 0.86) 30%, rgba(4, 7, 5, 0.46) 55%, rgba(4, 7, 5, 0.12) 80%, rgba(4, 7, 5, 0.4) 100%),
+    linear-gradient(180deg, rgba(4, 7, 5, 0.5) 0%, rgba(4, 7, 5, 0.08) 30%, rgba(4, 7, 5, 0.62) 74%, rgba(4, 7, 5, 0.98) 100%);
+}
+
+.hero > .container,
+.hero > .marquee {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes banner-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  42% {
+    opacity: 0.97;
+  }
+  44% {
+    opacity: 0.74;
+  }
+  46% {
+    opacity: 0.99;
+  }
+  70% {
+    opacity: 0.9;
+  }
+}
+
 .hero-grid {
   display: grid;
   grid-template-columns: 1.04fr 0.96fr;
@@ -979,9 +1026,15 @@ main {
    ═══════════════════════════════════════════════════════════ */
 .about-grid {
   display: grid;
-  grid-template-columns: 1.3fr 0.7fr;
-  gap: 56px;
-  align-items: start;
+  grid-template-columns: 1.02fr 0.98fr;
+  gap: 52px;
+  align-items: center;
+}
+
+.about-copy {
+  display: grid;
+  gap: 28px;
+  align-content: start;
 }
 
 .about-body {
@@ -1134,6 +1187,7 @@ main {
   height: clamp(360px, 56vh, 560px);
   --rot: 0deg;
   --ring: min(88%, 620px);
+  --card-w: clamp(146px, 15.5vw, 208px);
   --tilt: 70deg;
   perspective: 1600px;
   perspective-origin: 50% 45%;
@@ -1273,7 +1327,7 @@ main {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: clamp(146px, 15.5vw, 208px);
+  width: var(--card-w);
   transform: translate(-50%, -50%);
   transform-origin: 50% 50%;
   transform-style: preserve-3d;
@@ -1308,7 +1362,7 @@ main {
 
 .ocard-art {
   position: relative;
-  height: clamp(92px, 10vw, 124px);
+  height: calc(var(--card-w) * 0.62);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -2130,16 +2184,12 @@ main {
   }
 
   .orbit {
-    height: clamp(310px, 46vh, 400px);
+    height: clamp(380px, 52vh, 480px);
   }
 
   .orbit-core {
     width: 92px;
     height: 92px;
-  }
-
-  .orbit-card {
-    width: 132px;
   }
 
   .orbit-detail {
@@ -2230,11 +2280,7 @@ main {
   }
 
   .orbit {
-    height: clamp(280px, 42vh, 360px);
-  }
-
-  .orbit-card {
-    width: 118px;
+    height: clamp(420px, 62vh, 540px);
   }
 
   .ocard-body {
@@ -2259,5 +2305,134 @@ main {
 
   .ocard-body h3 {
     font-size: 13px;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   About — hanging ID card
+   ═══════════════════════════════════════════════════════════ */
+.about-lanyard {
+  position: relative;
+  width: 100%;
+}
+
+.lanyard-stage {
+  position: relative;
+  height: 600px;
+  border-radius: 26px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  background-color: #040806;
+  background-image: radial-gradient(ellipse 60% 44% at 50% 34%, rgba(60, 224, 141, 0.09), transparent 70%),
+    radial-gradient(ellipse 46% 34% at 84% 92%, rgba(255, 77, 77, 0.07), transparent 74%);
+  box-shadow: 0 50px 110px -60px rgba(0, 0, 0, 1), 0 0 0 1px rgba(60, 224, 141, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* the card stays the subject */
+.lanyard-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 62% 48% at 50% 40%, rgba(60, 224, 141, 0.14), transparent 72%),
+    linear-gradient(180deg, rgba(4, 7, 5, 0.72), rgba(4, 7, 5, 0.12) 42%, rgba(4, 7, 5, 0.92));
+}
+
+.lanyard-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: linear-gradient(to right, rgba(60, 224, 141, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(60, 224, 141, 0.06) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 50%, transparent 40%, #000 100%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 50%, transparent 40%, #000 100%);
+  opacity: 0.7;
+}
+
+.lanyard {
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+}
+
+.lanyard-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.lanyard-hint {
+  position: absolute;
+  z-index: 2;
+  left: 16px;
+  bottom: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.lanyard-hint i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 10px rgba(255, 77, 77, 0.9);
+}
+
+.lanyard-id {
+  margin-top: 14px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 6px;
+}
+
+.lanyard-id strong {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.lanyard-id .mono {
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+}
+
+@media (max-width: 1080px) {
+  .about-lanyard {
+    max-width: 540px;
+    margin-inline: auto;
+  }
+
+  .lanyard-stage {
+    height: 520px;
+  }
+}
+
+@media (max-width: 720px) {
+  .lanyard-stage {
+    height: 440px;
+    border-radius: 20px;
+  }
+
+  .lanyard-hint {
+    font-size: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lanyard-hint {
+    display: none;
   }
 }

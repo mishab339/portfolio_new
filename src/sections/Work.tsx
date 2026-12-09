@@ -9,6 +9,13 @@ const STEP = 360 / N;
 const TILT = 0.34;
 /* share of the pinned scroll spent on the full turn; the rest unfolds the row */
 const SPIN_END = 0.7;
+/* flat layout: card size and gaps come from the measured stage, so cards never overlap */
+const GAP = 14;
+const MAX_CARD = 208;
+const MIN_CARD = 118;
+const FALLBACK_CARD = 80;
+const ART_RATIO = 0.62;
+const BODY_EST = 64;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -25,6 +32,10 @@ export function Work() {
   const radiusRef = useRef(220);
   const widthRef = useRef(900);
   const heightRef = useRef(460);
+  const colsRef = useRef(N);
+  const gapXRef = useRef(190);
+  const gapYRef = useRef(0);
+  const cardWRef = useRef(0);
 
   /* targets come from the scroll position, the shown values chase them */
   const spinTarget = useRef(0);
@@ -46,11 +57,11 @@ export function Work() {
 
   const paint = useCallback((rot: number, morph: number) => {
     const R = radiusRef.current;
-    // the settled layout: one row on wide screens, two rows of three when tight
-    const cols = widthRef.current < 720 ? Math.ceil(N / 2) : N;
+    // the settled layout: the card size and the gaps are measured to fit the stage
+    const cols = colsRef.current;
     const rows = Math.ceil(N / cols);
-    const gapX = Math.min(widthRef.current / cols, 220);
-    const gapY = rows > 1 ? Math.min(150, heightRef.current * 0.42) : 0;
+    const gapX = gapXRef.current;
+    const gapY = gapYRef.current;
     let nextActive = 0;
     let best = 999;
 
@@ -80,7 +91,7 @@ export function Work() {
       const yRow = (row - (rows - 1) / 2) * gapY;
       const zRow = 0;
       const rotYRow = 0;
-      const scaleRow = rows > 1 ? 0.9 : 0.93;
+      const scaleRow = 1;
       const opacityRow = 1;
 
       const x = mix(xRing, xRow, morph);
@@ -122,6 +133,40 @@ export function Work() {
       const h = stage.clientHeight;
       widthRef.current = w;
       heightRef.current = h;
+
+      const room = Math.max(w - 8, 120);
+      let chosen: { cols: number; cw: number } | null = null;
+      let fallback: { cols: number; cw: number } | null = null;
+
+      // try the widest grid first: even rows, cards as large as the stage allows
+      for (let cols = N; cols >= 1; cols--) {
+        if (N % cols !== 0) continue;
+        const rows = N / cols;
+        const cwW = (room - GAP * (cols - 1)) / cols;
+        const cwH = ((h - GAP * (rows - 1)) / rows - BODY_EST) / ART_RATIO;
+        const cw = Math.min(MAX_CARD, cwW, cwH);
+        if (cw < FALLBACK_CARD) continue;
+        if (!fallback || cw > fallback.cw) fallback = { cols, cw };
+        if (!chosen && cw >= MIN_CARD) chosen = { cols, cw };
+      }
+
+      const pick = chosen ?? fallback ?? { cols: 1, cw: room };
+      const nextW = Math.round(pick.cw);
+      if (nextW !== cardWRef.current) {
+        cardWRef.current = nextW;
+        stage.style.setProperty("--card-w", `${nextW}px`);
+      }
+
+      // offsetHeight ignores the ring transform; the tallest card sets the row pitch
+      let cardH = 0;
+      for (const el of cardRefs.current) {
+        if (el) cardH = Math.max(cardH, el.offsetHeight);
+      }
+      if (!cardH) cardH = pick.cw * ART_RATIO + BODY_EST;
+      colsRef.current = pick.cols;
+      gapXRef.current = pick.cw + GAP;
+      gapYRef.current = N / pick.cols > 1 ? cardH + GAP : 0;
+
       const R = w < 560 ? Math.max(w * 0.34, 96) : Math.min(w * 0.36, 330);
       radiusRef.current = R;
       orbitRef.current?.style.setProperty("--ring", `${Math.round(R * 2)}px`);
@@ -139,14 +184,28 @@ export function Work() {
     measure();
     readScroll();
 
+    /* fonts and text wrapping change the card height after the first measure */
+    let alive = true;
+    const refresh = () => {
+      if (!alive) return;
+      measure();
+      if (still) paint(0, 1);
+    };
+    const watch = new ResizeObserver(refresh);
+    watch.observe(stage);
+    cardRefs.current.forEach((el) => {
+      if (el) watch.observe(el);
+    });
+    if (typeof document !== "undefined" && "fonts" in document) {
+      document.fonts.ready.then(refresh).catch(() => {});
+    }
+
     if (still) {
       paint(0, 1);
-      const ro = new ResizeObserver(() => {
-        measure();
-        paint(0, 1);
-      });
-      ro.observe(stage);
-      return () => ro.disconnect();
+      return () => {
+        alive = false;
+        watch.disconnect();
+      };
     }
 
     let frame = 0;
@@ -184,14 +243,12 @@ export function Work() {
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
 
-    const ro = new ResizeObserver(() => measure());
-    ro.observe(stage);
-
     return () => {
+      alive = false;
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
-      ro.disconnect();
+      watch.disconnect();
     };
   }, [paint, still]);
 

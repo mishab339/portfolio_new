@@ -7,4 +7,12 @@ export default defineConfig(({ command }) => ({
   // GitHub Pages serves the project from a subpath; dev stays at the root.
   base: command === "build" ? "/portfolio_new/" : "/",
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // three.js is only used by the lazily loaded card, keep it out of the main bundle
+        manualChunks: { three: ["three"] },
+      },
+    },
+  },
 }));
